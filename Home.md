@@ -63,3 +63,103 @@
 - Gran paso para modernizar la concurrencia en Java.
 - Ideal para servidores modernos y aplicaciones concurrentes.
 - Probablemente se convierta en la forma estándar de manejar concurrencia dentro del lenguaje de Java.
+
+# SOLUCION DEL PROBLEMA URLs
+
+## 📄 Main.java
+
+```java
+package com.virtualthreads;
+
+import java.io.IOException;
+
+public class Main {
+    public static void main(String[] args) {
+        try {
+            UrlLinkProcessor.processUrls("urls.txt", "resultados.csv");
+        } catch (IOException | InterruptedException e) {
+            System.err.println("Error: " + e.getMessage());
+        }
+    }
+}
+```
+
+## 📄 UrlLinkProcessor.java
+
+```java
+package com.virtualthreads;
+
+import java.io.*;
+import java.net.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.regex.*;
+import java.util.stream.Collectors;
+
+public class UrlLinkProcessor {
+
+    public static void processUrls(String inputPath, String outputPath) throws IOException, InterruptedException {
+        List<String> urls = Files.readAllLines(Paths.get(inputPath))
+                                 .stream().map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toList());
+        List<String[]> results = Collections.synchronizedList(new ArrayList<>());
+
+        ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+
+        for (String url : urls) {
+            Runnable task = () -> {
+                try {
+                    String html = fetchHtml(url);
+                    int count = countInternalLinks(html, url);
+                    results.add(new String[]{url, String.valueOf(count)});
+                } catch (Exception e) {
+                    results.add(new String[]{url, "ERROR: " + e.getMessage()});
+                }
+            };
+            executor.submit(task);
+        }
+
+        executor.shutdown();
+        executor.awaitTermination(1, TimeUnit.MINUTES);
+
+        try (BufferedWriter writer = Files.newBufferedWriter(Paths.get(outputPath))) {
+            writer.write("URL,Cantidad_URLs_Internas\n");
+            for (String[] row : results) {
+                writer.write(String.join(",", row) + "\n");
+            }
+        }
+
+        System.out.println("Resultados almacenados en '" + outputPath + "'");
+    }
+
+    private static String fetchHtml(String urlString) throws IOException {
+        StringBuilder content = new StringBuilder();
+        URL url = new URL(urlString);
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        conn.setConnectTimeout(5000);
+        conn.setReadTimeout(5000);
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                content.append(line);
+            }
+        }
+        return content.toString();
+    }
+
+    private static int countInternalLinks(String html, String baseUrl) throws MalformedURLException {
+        URL base = new URL(baseUrl);
+        String domain = base.getHost();
+        Pattern pattern = Pattern.compile("href=[\"']([^\"'#]+)[\"']", Pattern.CASE_INSENSITIVE);
+        Matcher matcher = pattern.matcher(html);
+        int count = 0;
+        while (matcher.find()) {
+            String link = matcher.group(1);
+            if (link.startsWith("/") || link.contains(domain)) {
+                count++;
+            }
+        }
+        return count;
+    }
+}
+```
