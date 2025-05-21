@@ -62,4 +62,4 @@
 ## 6. Opinión personal sobre el futuro
 - Gran paso para modernizar la concurrencia en Java.
 - Ideal para servidores modernos y aplicaciones concurrentes.
-- Probablemente se convierta en la forma estándar de manejar concurrencia en el ecosistema Java.
+- Probablemente se convierta en la forma estándar de manejar concurrencia dentro del lenguaje de Java.
